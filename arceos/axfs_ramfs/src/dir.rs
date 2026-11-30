@@ -67,6 +67,16 @@ impl DirNode {
         children.remove(name);
         Ok(())
     }
+
+    pub fn rename_node(&self,old_name:&str,new_name:&str) -> VfsResult{
+        let mut children = self.children.write();
+        let node = children.remove(old_name).ok_or(VfsError::NotFound)?;
+        children.insert(String::from(new_name), node);
+        Ok(())
+
+    }
+    
+    
 }
 
 impl VfsNodeOps for DirNode {
@@ -162,6 +172,26 @@ impl VfsNodeOps for DirNode {
             Err(VfsError::InvalidInput) // remove '.' or '..
         } else {
             self.remove_node(name)
+        }
+    }
+
+
+    fn rename(&self,src_path:&str,dst_path:&str) -> VfsResult{
+        let src_path = src_path.trim_start_matches('/');
+        let dst_path = dst_path.trim_start_matches('/');
+        let (src_dir,old_name) = src_path.rsplit_once('/').unwrap_or(("",src_path));
+        let (dst_dir,new_name) = dst_path.rsplit_once('/').unwrap_or(("",dst_path));
+        if src_dir != dst_dir
+            ||matches!(old_name,"" | "."|"..")
+            ||matches!(new_name,"" |"." |"..")
+        {
+            return Err(VfsError::InvalidInput);
+        }
+        if src_dir.is_empty(){
+            self.rename_node(old_name, new_name)
+        }else{
+            let dir = self.this.upgrade().ok_or(VfsError::NotFound)?;
+            dir.lookup(src_dir)?.rename(old_name, new_name)
         }
     }
 
