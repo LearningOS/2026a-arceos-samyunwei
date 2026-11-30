@@ -2,8 +2,8 @@
   "schema": 1,
   "courseId": 2078,
   "repository": "LearningOS/2026a-arceos-samyunwei",
-  "commit": "34e05b985cda022754bedfe1febef7dead64df67",
-  "score": 100,
+  "commit": "7f7546e15d8efe5e527ed11eb4a5549e5eadf4e6",
+  "score": 200,
   "totalScore": 600,
   "exercises": [
     {
@@ -23,8 +23,8 @@
     {
       "name": "alt_alloc",
       "max": 100,
-      "score": 0,
-      "status": "fail",
+      "score": 100,
+      "status": "pass",
       "exitCode": 0
     },
     {
@@ -50,9 +50,9 @@
     }
   ],
   "student": "samyunwei",
-  "runId": "45787814073",
+  "runId": "46461038022",
   "runAttempt": "1",
   "upload": {
-    "status": "accepted"
+    "status": "pending"
   }
 }
