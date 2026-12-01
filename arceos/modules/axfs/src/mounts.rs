@@ -17,8 +17,16 @@ pub(crate) fn devfs() -> Arc<fs::devfs::DeviceFileSystem> {
 }
 
 #[cfg(feature = "ramfs")]
-pub(crate) fn ramfs() -> Arc<fs::ramfs::RamFileSystem> {
-    Arc::new(fs::ramfs::RamFileSystem::new())
+use axsync::spin::SpinNoIrq as RamFsMutex;
+
+// Build the repository's RAMFS implementation for /tmp using axfs's existing lock.
+#[cfg(feature = "ramfs")]
+#[path = "../../../axfs_ramfs/src/ramfs.rs"]
+mod ramfs_impl;
+
+#[cfg(feature = "ramfs")]
+pub(crate) fn ramfs() -> Arc<ramfs_impl::RamFileSystem> {
+    Arc::new(ramfs_impl::RamFileSystem::new())
 }
 
 #[cfg(feature = "procfs")]
