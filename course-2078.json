@@ -2,8 +2,8 @@
   "schema": 1,
   "courseId": 2078,
   "repository": "LearningOS/2026a-arceos-samyunwei",
-  "commit": "1eaf4f1e03a2397cca76065ba945e28b80a2a94f",
-  "score": 300,
+  "commit": "aae55e5fc94c7b3eabcd7a8c6239f54ad48486c3",
+  "score": 600,
   "totalScore": 600,
   "exercises": [
     {
@@ -30,29 +30,29 @@
     {
       "name": "support_hashmap",
       "max": 100,
-      "score": 0,
-      "status": "fail",
-      "exitCode": 2
+      "score": 100,
+      "status": "pass",
+      "exitCode": 0
     },
     {
       "name": "sys_map",
       "max": 100,
-      "score": 0,
-      "status": "fail",
+      "score": 100,
+      "status": "pass",
       "exitCode": 0
     },
     {
       "name": "simple_hv",
       "max": 100,
-      "score": 0,
-      "status": "fail",
+      "score": 100,
+      "status": "pass",
       "exitCode": 0
     }
   ],
   "student": "samyunwei",
-  "runId": "46709309841",
+  "runId": "47113248897",
   "runAttempt": "1",
   "upload": {
-    "status": "accepted"
+    "status": "pending"
   }
 }
