@@ -24,10 +24,18 @@ use csrs::{RiscvCsrTrait, CSR};
 use vcpu::_run_guest;
 use sbi::SbiMessage;
 use loader::load_vm_image;
-use axhal::mem::PhysAddr;
+use axhal::mem::{PhysAddr,PAGE_SIZE_4K};
+use axhal::paging::MappingFlags;
+use crate::regs::GprIndex;
 use crate::regs::GprIndex::{A0, A1};
 
 const VM_ENTRY: usize = 0x8020_0000;
+// 这三个值来自本题约定的客体环境。
+const GUEST_HART_ID: usize = 0x1234;
+const GUEST_DATA_ADDR: usize = 0x40;
+const GUEST_DATA_VALUE: u64 = 0x6688;
+
+
 
 #[cfg_attr(feature = "axstd", no_mangle)]
 fn main() {
@@ -35,6 +43,11 @@ fn main() {
 
     // A new address space for vm.
     let mut uspace = axmm::new_user_aspace().unwrap();
+
+    let data_page = GUEST_DATA_ADDR & !(PAGE_SIZE_4K -1);
+
+    uspace.map_alloc(data_page.into(), PAGE_SIZE_4K, MappingFlags::READ|MappingFlags::USER,true).expect("failed to map guest data page");
+    uspace.write(GUEST_DATA_ADDR.into(),&GUEST_DATA_VALUE.to_le_bytes()).expect("failed to initialize guest datat");
 
     // Load vm binary file into address space.
     if let Err(e) = load_vm_image("/sbin/skernel2", &mut uspace) {
@@ -53,7 +66,7 @@ fn main() {
     while !run_guest(&mut ctx) {
     }
 
-    panic!("Hypervisor ok!");
+    ax_println!("Hypervisor ok!");
 }
 
 fn prepare_vm_pgtable(ept_root: PhysAddr) {
@@ -102,16 +115,29 @@ fn vmexit_handler(ctx: &mut VmCpuRegisters) -> bool {
             }
         },
         Trap::Exception(Exception::IllegalInstruction) => {
-            panic!("Bad instruction: {:#x} sepc: {:#x}",
-                stval::read(),
-                ctx.guest_regs.sepc
-            );
+            let instruction = stval::read() as u32;
+            
+            let opcode  = instruction & 0x7f;
+            let rd = (instruction >> 7) & 0x1f;
+            let funct3 = (instruction >> 12) & 0x7;
+            let source = (instruction >> 15) & 0x1f;
+            let csr = (instruction >> 20) & 0xfff;
+
+
+            let read_only = source == 0 && matches!(funct3,2|3|6|7);
+
+            if opcode != 0x73 || csr != 0xf14 || !read_only{
+                panic!("Unsupportrd instruction {:#x},spec: {:#}",instruction,ctx.guest_regs.sepc);
+            }
+
+            let target = GprIndex::from_raw(rd).unwrap();
+            ctx.guest_regs.gprs.set_reg(target, GUEST_HART_ID);
+
+            ctx.guest_regs.sepc += 4; 
+
         },
         Trap::Exception(Exception::LoadGuestPageFault) => {
-            panic!("LoadGuestPageFault: stval{:#x} sepc: {:#x}",
-                stval::read(),
-                ctx.guest_regs.sepc
-            );
+            panic!("Unmapped guest read: {:#x},spec: {:#x}",stval::read(),ctx.guest_regs.sepc);
         },
         _ => {
             panic!(

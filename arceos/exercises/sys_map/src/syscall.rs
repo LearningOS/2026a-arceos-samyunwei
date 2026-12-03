@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use core::ffi::{c_void, c_char, c_int};
+use alloc::alloc::alloc;
 use axhal::arch::TrapFrame;
 use axhal::trap::{register_trap_handler, SYSCALL};
 use axerrno::LinuxError;
@@ -8,6 +9,7 @@ use axtask::current;
 use axtask::TaskExtRef;
 use axhal::paging::MappingFlags;
 use arceos_posix_api as api;
+use bitflags::Flags;
 
 const SYS_IOCTL: usize = 29;
 const SYS_OPENAT: usize = 56;
@@ -138,9 +140,86 @@ fn sys_mmap(
     prot: i32,
     flags: i32,
     fd: i32,
-    _offset: isize,
+    offset: isize,
 ) -> isize {
-    unimplemented!("no sys_mmap!");
+    use axhal::mem::{VirtAddr,PAGE_SIZE_4K};
+    use memory_addr::{MemoryAddr,VirtAddrRange};
+
+    if length == 0{
+        return -LinuxError::EINVAL.code() as isize;
+    }
+    
+    let Some(rounded) = length.checked_add(PAGE_SIZE_4K -1 )else{
+        return -LinuxError::ENOMEM.code() as isize;
+    };
+
+    let map_size = rounded & !(PAGE_SIZE_4K -1 );
+
+    let curr = current();
+    let mut aspace = curr.task_ext().aspace.lock();
+
+    let hint = if addr.is_null(){
+        aspace.base()
+    }else{
+        VirtAddr::from(addr as usize).align_down_4k()
+    };
+
+    let limit = VirtAddrRange::from_start_size(aspace.base(), aspace.size());
+
+    let Some(start) = aspace.find_free_area(hint, map_size, limit) else{
+        return -LinuxError::ENOMEM.code() as isize;
+    };
+
+
+    let Some(prot) = MmapProt::from_bits(prot) else{
+        return -LinuxError::EINVAL.code() as isize;
+    };
+
+    let permissions: MappingFlags = prot.into();
+
+    if flags != MmapFlags::MAP_PRIVATE.bits(){
+        return -LinuxError::EOPNOTSUPP.code() as isize;
+    }
+
+    if offset < 0 || offset as usize % PAGE_SIZE_4K != 0{
+        return -LinuxError::EINVAL.code() as isize;
+    }
+
+    if (offset as u64 ).checked_add(length as u64).is_none(){
+        return -LinuxError::EINVAL.code() as isize;
+    }
+
+    let mut data = alloc::vec::Vec::new();
+
+    if data.try_reserve_exact(length).is_err(){
+        return -LinuxError::ENOMEM.code() as isize;
+    }
+
+    data.resize(length, 0);
+    
+    let mut filled = 0;
+
+    while filled < length{
+        match api::read_file_at(fd, offset as u64+ filled as u64, &mut data[filled..],){
+            Ok(0) => break,
+            Ok(count) => filled += count,
+            Err(error) =>{
+                return -error.code() as isize
+            }
+        }
+    }
+
+    if aspace.map_alloc(start, map_size, permissions, true).is_err(){
+        return -LinuxError::ENOMEM.code() as isize;
+    }
+
+    if let Err(error) = aspace.write(start, &data){
+        let _ = aspace.unmap(start, map_size);
+        return -LinuxError::from(error).code() as isize;
+    }
+
+    start.as_usize() as isize
+
 }
 
 fn sys_openat(dfd: c_int, fname: *const c_char, flags: c_int, mode: api::ctypes::mode_t) -> isize {

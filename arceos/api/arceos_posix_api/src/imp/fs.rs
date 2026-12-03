@@ -215,3 +215,11 @@ pub fn sys_rename(old: *const c_char, new: *const c_char) -> c_int {
         Ok(0)
     })
 }
+
+pub fn read_file_at(fd:c_int,offset:u64,buf: &mut[u8]) ->LinuxResult<usize>{
+    let file = File::from_fd(fd)?;
+
+    let count = file.inner.lock().read_at(offset, buf)?;
+
+    Ok(count)
+}
